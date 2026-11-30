@@ -1,1 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lumina AI — Hybrid Offline-First Assistant</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --accent: #38bdf8; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); display: flex; justify-content: center; padding: 20px; }
+    .app { width: 100%; max-width: 680px; background: var(--card); border-radius: 16px; padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    h1 { margin: 0; font-size: 1.5rem; color: var(--accent); }
+    .badge { padding: 6px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: #0284c7; }
+    .badge.offline { background: #d97706; }
+    textarea { width: 100%; height: 140px; background: #0f172a; color: var(--text); border: 1px solid #334155; border-radius: 12px; padding: 14px; font-size: 1rem; resize: vertical; }
+    .actions { display: flex; gap: 10px; margin-top: 12px; }
+    button { flex: 1; padding: 12px; border: none; border-radius: 10px; font-size: 1rem; font-weight: 600; cursor: pointer; background: var(--accent); color: #0f172a; transition: 0.2s; }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: #334155; color: var(--text); }
+    .output { margin-top: 20px; padding: 16px; background: #0f172a; border-radius: 12px; border-left: 4px solid var(--accent); min-height: 80px; white-space: pre-wrap; line-height: 1.5; }
+    .meta { font-size: 0.75rem; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>✨ Lumina AI</h1>
+      <span id="modeBadge" class="badge">Hybrid Mode: Checking...</span>
+    </div>
+    <p style="color: var(--muted); margin-top: 0;">Paste study notes or ask a question. Automatically switches between local on-device AI and Firebase Cloud Gemini.</p>
+    
+    <textarea id="promptInput" placeholder="Paste your notes to summarize or type any question here..."></textarea>
+    
+    <div class="actions">
+      <button onclick="runHybridAI('summarize')">⚡ Quick Summarize</button>
+      <button class="secondary" onclick="runHybridAI('explain')">🧠 Deep Explain</button>
+    </div>
+
+    <div class="output" id="resultBox">Ready. Type something above and click a button.</div>
+    <div class="meta" id="inferenceMeta">Engine: Standby</div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://gstatic.com";
+    import { getAI, getGenerativeModel, GoogleAIBackend } from "https://gstatic.com";
+
+    const firebaseConfig = {
+      apiKey: "YOUR_FIREBASE_API_KEY",
+      authDomain: "://firebaseapp.com",
+      projectId: "lumina-ai",
+      appId: "1:000000000000:web:000000000000"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const ai = getAI(app, { backend: new GoogleAIBackend() });
+
+    const badge = document.getElementById('modeBadge');
+    function updateStatus() {
+      if (navigator.onLine) {
+        badge.textContent = "🟢 Hybrid: Cloud + On-Device Ready";
+        badge.classList.remove("offline");
+      } else {
+        badge.textContent = "🟠 Offline: Local On-Device Mode";
+        badge.classList.add("offline");
+      }
+    }
+    window.addEventListener('online', updateStatus);
+    window.addEventListener('offline', updateStatus);
+    updateStatus();
+
+    function localOnDeviceInference(text, task) {
+      const sentences = text.split(/[.!?]+/).map(s => s.trim()).filter(Boolean);
+      if (task === 'summarize') {
+        const keyPoints = sentences.slice(0, 3).map(s => "• " + s).join("\n");
+        return keyPoints || "Please enter a bit more text for local summarization.";
+      }
+      return "Local On-Device Analysis:\nKey topic detected: " + (sentences || text) + "\n(Connect to internet for deep cloud reasoning).";
+    }
+
+    window.runHybridAI = async function(task) {
+      const input = document.getElementById('promptInput').value.trim();
+      const resultBox = document.getElementById('resultBox');
+      const meta = document.getElementById('inferenceMeta');
+      if (!input) return;
+
+      resultBox.textContent = "Thinking...";
+      const start = performance.now();
+
+      try {
+        if (!navigator.onLine || (task === 'summarize' && input.length < 250)) {
+          const localRes = localOnDeviceInference(input, task);
+          const ms = Math.round(performance.now() - start);
+          resultBox.textContent = localRes;
+          meta.textContent = `Engine: Local On-Device Inference (${ms}ms — Zero Data Used)`;
+        } else {
+          const model = getGenerativeModel(ai, { model: "gemini-2.5-flash" });
+          const prompt = task === 'summarize' 
+            ? `Summarize this concisely in 3 bullet points:\n${input}` 
+            : `Explain this clearly for a student:\n${input}`;
+          const response = await model.generateContent(prompt);
+          const ms = Math.round(performance.now() - start);
+          resultBox.textContent = response.response.text();
+          meta.textContent = `Engine: Firebase AI Logic Cloud Gemini (${ms}ms)`;
+        }
+      } catch (err) {
+        const fallbackRes = localOnDeviceInference(input, task);
+        const ms = Math.round(performance.now() - start);
+        resultBox.textContent = fallbackRes;
+        meta.textContent = `Engine: Hybrid Fallback -> Local On-Device (${ms}ms)`;
+      }
+    };
+  </script>
+</body>
+</html>
 
